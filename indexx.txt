@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>폴짝! — 장애물 뛰어넘기 게임</title>
+<meta name="description" content="달려오는 장애물을 타이밍 맞춰 뛰어넘는 간단한 달리기 게임. 최고 점수에 도전해 보세요.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap">
+<style>
+  :root {
+    --background: oklch(0.965 0.03 350);
+    --foreground: oklch(0.28 0.08 350);
+    --card: oklch(0.99 0.012 350);
+    --primary: oklch(0.65 0.21 0);
+    --primary-foreground: oklch(0.99 0.012 350);
+    --muted-foreground: oklch(0.5 0.07 350);
+    --sky-top: oklch(0.82 0.11 350);
+    --sky-low: oklch(0.95 0.05 20);
+    --sun: oklch(0.95 0.08 80);
+    --cloud: oklch(0.99 0.012 350);
+    --hill-far: oklch(0.78 0.12 340);
+    --hill-near: oklch(0.66 0.16 345);
+    --ground: oklch(0.36 0.1 350);
+    --ground-mark: oklch(0.47 0.11 350);
+    --player: oklch(0.6 0.17 300);
+    --player-dark: oklch(0.42 0.14 300);
+    --obstacle: oklch(0.45 0.19 5);
+    --obstacle-light: oklch(0.7 0.17 5);
+    --spark-1: oklch(0.99 0.012 350);
+    --spark-2: oklch(0.72 0.2 0);
+    --spark-3: oklch(0.93 0.13 95);
+    --spark-4: oklch(0.8 0.12 300);
+    --font-display: "Jua", system-ui, sans-serif;
+    --font-sans: "Gowun Dodum", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 16px;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+  .wrap { width: 100%; max-width: 768px; }
+  header { margin-bottom: 24px; text-align: center; }
+  h1 { font-family: var(--font-display); font-weight: 400; font-size: 60px; line-height: 1; }
+  h1 span, .accent { color: var(--primary); }
+  header p { margin-top: 8px; color: var(--muted-foreground); }
+  .scores {
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
+    margin-bottom: 12px; font-family: var(--font-display); font-size: 18px; color: var(--muted-foreground);
+  }
+  .scores span { font-size: 30px; color: var(--foreground); font-variant-numeric: tabular-nums; }
+  .scores #best { color: var(--primary); }
+  #stage {
+    position: relative; overflow: hidden; border-radius: 22px;
+    border: 4px solid var(--foreground); box-shadow: 6px 6px 0 0 var(--foreground);
+    touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  canvas { display: block; width: 100%; aspect-ratio: 20 / 9; }
+  #overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center;
+    background: color-mix(in oklab, var(--background) 70%, transparent);
+    backdrop-filter: blur(2px);
+  }
+  #overlay[hidden] { display: none; }
+  #overlay h2 { font-family: var(--font-display); font-weight: 400; font-size: 30px; line-height: 1.1; }
+  #overlay p { font-size: 14px; opacity: 0.8; }
+  #overlay p.result { font-family: var(--font-display); font-size: 18px; }
+  #overlay button {
+    margin-top: 4px; height: 48px; padding: 0 32px; border-radius: 999px;
+    border: 2px solid var(--foreground); box-shadow: 3px 3px 0 0 var(--foreground);
+    background: var(--primary); color: var(--primary-foreground);
+    font-family: var(--font-display); font-size: 20px; cursor: pointer;
+  }
+  #overlay button:hover { filter: brightness(0.95); }
+  #overlay button:focus-visible { outline: 3px solid var(--foreground); outline-offset: 3px; }
+  ul.tips { margin-top: 24px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; list-style: none; font-size: 14px; }
+  ul.tips li { padding: 6px 16px; border-radius: 999px; border: 2px solid var(--foreground); background: var(--card); }
+  @media (min-width: 640px) {
+    h1 { font-size: 72px; }
+    #overlay { gap: 12px; }
+    #overlay h2 { font-size: 48px; }
+    #overlay p { font-size: 16px; }
+    #overlay p.result { font-size: 20px; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>폴짝<span>!</span></h1>
+    <p>장애물 뛰어넘기 게임</p>
+  </header>
+
+  <div class="scores">
+    <p>점수 <span id="score">0</span></p>
+    <p>최고 <span id="best">0</span></p>
+  </div>
+
+  <div id="stage">
+    <canvas id="canvas" aria-label="장애물 뛰어넘기 게임 화면"></canvas>
+    <div id="overlay">
+      <h2 id="title">준비됐나요?</h2>
+      <p id="message">달려오는 장애물을 타이밍 맞춰 뛰어넘으세요</p>
+      <button id="startButton" type="button">시작하기</button>
+    </div>
+  </div>
+
+  <ul class="tips">
+    <li>스페이스바 · ↑ 키 · 화면 터치로 점프</li>
+    <li>길게 누르면 더 높이 뛰어요</li>
+    <li>갈수록 빨라져요</li>
+  </ul>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------- 게임 규칙 ----------
+  var WORLD = { width: 800, height: 360, groundY: 296 };
+  var PLAYER = { x: 96, width: 40, height: 46 };
+  var GRAVITY = 2600;
+  var JUMP_VELOCITY = 860;
+  var RELEASE_GRAVITY_FACTOR = 2.4;
+  var JUMP_BUFFER = 0.12;
+  var START_SPEED = 330;
+  var MAX_SPEED = 720;
+  var ACCELERATION = 8;
+  var HITBOX_INSET = 6;
+
+  function createGame() {
+    return {
+      status: "ready", lift: 0, velocity: 0, grounded: true, jumpBuffer: 0,
+      obstacles: [], speed: START_SPEED, distance: 0, spawnIn: 520, cleared: 0
+    };
+  }
+  function startGame() { var g = createGame(); g.status = "playing"; return g; }
+  function scoreOf(game) { return Math.floor(game.distance / 12); }
+
+  function spawn(game, rng) {
+    var wide = game.distance > 1800 && rng() < 0.3;
+    var width = wide ? 56 + rng() * 18 : 22 + rng() * 22;
+    var height = wide ? 28 + rng() * 16 : 30 + rng() * 36;
+    game.obstacles.push({ x: WORLD.width + 20, width: width, height: height, passed: false });
+    game.spawnIn = width + game.speed * (0.85 + rng() * 0.9);
+  }
+  function hits(game, o) {
+    var left = PLAYER.x + HITBOX_INSET;
+    var right = PLAYER.x + PLAYER.width - HITBOX_INSET;
+    var overlapsX = right > o.x + 2 && left < o.x + o.width - 2;
+    return overlapsX && game.lift < o.height - 4;
+  }
+  function step(game, dt, input, rng) {
+    if (game.status !== "playing") return;
+    if (input.jump) game.jumpBuffer = JUMP_BUFFER;
+    if (game.jumpBuffer > 0 && game.grounded) {
+      game.velocity = JUMP_VELOCITY; game.grounded = false; game.jumpBuffer = 0;
+    }
+    game.jumpBuffer = Math.max(0, game.jumpBuffer - dt);
+    if (!game.grounded) {
+      var rising = game.velocity > 0;
+      var gravity = rising && !input.held ? GRAVITY * RELEASE_GRAVITY_FACTOR : GRAVITY;
+      game.velocity -= gravity * dt;
+      game.lift += game.velocity * dt;
+      if (game.lift <= 0) { game.lift = 0; game.velocity = 0; game.grounded = true; }
+    }
+    game.speed = Math.min(MAX_SPEED, game.speed + ACCELERATION * dt);
+    var move = game.speed * dt;
+    game.distance += move;
+    game.obstacles.forEach(function (o) {
+      o.x -= move;
+      if (!o.passed && o.x + o.width < PLAYER.x) { o.passed = true; game.cleared += 1; }
+    });
+    game.obstacles = game.obstacles.filter(function (o) { return o.x + o.width > -40; });
+    game.spawnIn -= move;
+    if (game.spawnIn <= 0) spawn(game, rng);
+    if (game.obstacles.some(function (o) { return hits(game, o); })) game.status = "over";
+  }
+
+  // ---------- 점프 효과 ----------
+  var SHAPES = ["star", "heart", "dot", "star"];
+  function rand(min, max) { return min + Math.random() * (max - min); }
+  function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
+  function particle(colors, shape, props) {
+    var p = {
+      x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 0.6, size: 6,
+      color: pick(colors), shape: shape || pick(SHAPES),
+      rot: rand(0, Math.PI * 2), spin: rand(-7, 7)
+    };
+    for (var k in props) p[k] = props[k];
+    return p;
+  }
+  function jumpBurst(fx, colors, speed) {
+    var x = PLAYER.x + PLAYER.width / 2;
+    for (var i = 0; i < 26; i++) {
+      var angle = rand(Math.PI * 1.05, Math.PI * 1.95);
+      var power = rand(140, 430);
+      fx.particles.push(particle(colors, null, {
+        x: x + rand(-12, 12), y: WORLD.groundY - 4,
+        vx: Math.cos(angle) * power - speed * 0.35, vy: Math.sin(angle) * power,
+        life: rand(0.5, 1), size: rand(5, 12)
+      }));
+    }
+    fx.rings.push({ x: x, age: 0, life: 0.45 });
+  }
+  function trailSpark(fx, colors, lift, speed) {
+    fx.particles.push(particle(colors, Math.random() < 0.3 ? "heart" : "star", {
+      x: PLAYER.x + rand(2, PLAYER.width * 0.6),
+      y: WORLD.groundY - lift - rand(4, PLAYER.height - 6),
+      vx: -speed * rand(0.35, 0.6), vy: rand(-40, 50),
+      life: rand(0.35, 0.65), size: rand(4, 9)
+    }));
+  }
+  function landingPuff(fx, colors, speed) {
+    var x = PLAYER.x + PLAYER.width / 2;
+    for (var i = 0; i < 12; i++) {
+      var side = i % 2 === 0 ? -1 : 1;
+      fx.particles.push(particle(colors, i % 3 === 0 ? "star" : "dot", {
+        x: x, y: WORLD.groundY - 2,
+        vx: side * rand(60, 240) - speed * 0.3, vy: rand(-170, -40),
+        life: rand(0.3, 0.55), size: rand(3, 7)
+      }));
+    }
+    fx.squash = 1;
+  }
+  function updateEffects(fx, dt) {
+    fx.particles.forEach(function (p) {
+      p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 620 * dt; p.rot += p.spin * dt;
+    });
+    fx.particles = fx.particles.filter(function (p) { return p.age < p.life; });
+    fx.rings.forEach(function (r) { r.age += dt; });
+    fx.rings = fx.rings.filter(function (r) { return r.age < r.life; });
+    fx.squash = Math.max(0, fx.squash - dt * 7);
+  }
+  function drawParticle(ctx, p) {
+    var t = p.age / p.life;
+    var s = p.size * (1 - t * 0.6);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (1 - t) * 1.6);
+    ctx.fillStyle = p.color;
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot);
+    ctx.beginPath();
+    if (p.shape === "dot") {
+      ctx.arc(0, 0, s * 0.5, 0, Math.PI * 2);
+    } else if (p.shape === "star") {
+      for (var i = 0; i < 8; i++) {
+        var radius = i % 2 === 0 ? s : s * 0.36;
+        var a = (i * Math.PI) / 4;
+        ctx.lineTo(Math.cos(a) * radius, Math.sin(a) * radius);
+      }
+      ctx.closePath();
+    } else {
+      ctx.moveTo(0, s * 0.8);
+      ctx.bezierCurveTo(-s * 1.3, -s * 0.1, -s * 0.6, -s, 0, -s * 0.35);
+      ctx.bezierCurveTo(s * 0.6, -s, s * 1.3, -s * 0.1, 0, s * 0.8);
+    }
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // ---------- 그리기 ----------
+  function readPalette() {
+    var css = getComputedStyle(document.documentElement);
+    function v(name) { return css.getPropertyValue(name).trim(); }
+    return {
+      skyTop: v("--sky-top"), skyLow: v("--sky-low"), sun: v("--sun"), cloud: v("--cloud"),
+      hillFar: v("--hill-far"), hillNear: v("--hill-near"), ground: v("--ground"),
+      groundMark: v("--ground-mark"), player: v("--player"), playerDark: v("--player-dark"),
+      obstacle: v("--obstacle"), obstacleLight: v("--obstacle-light"), ink: v("--foreground"),
+      sparks: [v("--spark-1"), v("--spark-2"), v("--spark-3"), v("--spark-4")]
+    };
+  }
+  var CLOUDS = [
+    { x: 80, y: 54, s: 1 }, { x: 330, y: 96, s: 0.7 },
+    { x: 560, y: 44, s: 0.85 }, { x: 860, y: 82, s: 1.1 }
+  ];
+  function hills(ctx, offset, base, a1, f1, a2, f2) {
+    ctx.beginPath();
+    ctx.moveTo(0, WORLD.groundY);
+    for (var x = 0; x <= WORLD.width; x += 8) {
+      var p = x + offset;
+      ctx.lineTo(x, WORLD.groundY - base - a1 * Math.sin(p * f1) - a2 * Math.sin(p * f2 + 1.3));
+    }
+    ctx.lineTo(WORLD.width, WORLD.groundY);
+    ctx.closePath();
+    ctx.fill();
+  }
+  function draw(ctx, game, c, scale, fx) {
+    var width = WORLD.width, height = WORLD.height, groundY = WORLD.groundY;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+
+    var sky = ctx.createLinearGradient(0, 0, 0, groundY);
+    sky.addColorStop(0, c.skyTop);
+    sky.addColorStop(1, c.skyLow);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = c.sun;
+    ctx.beginPath();
+    ctx.arc(630, 118, 48, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = c.cloud;
+    var span = width + 260;
+    CLOUDS.forEach(function (cloud) {
+      var x = ((((cloud.x - game.distance * 0.06) % span) + span) % span) - 130;
+      ctx.beginPath();
+      ctx.roundRect(x, cloud.y, 90 * cloud.s, 22 * cloud.s, 11 * cloud.s);
+      ctx.roundRect(x + 20 * cloud.s, cloud.y - 12 * cloud.s, 46 * cloud.s, 24 * cloud.s, 12 * cloud.s);
+      ctx.fill();
+    });
+
+    ctx.fillStyle = c.hillFar;
+    hills(ctx, game.distance * 0.14, 62, 30, 0.008, 12, 0.021);
+    ctx.fillStyle = c.hillNear;
+    hills(ctx, game.distance * 0.32, 24, 18, 0.013, 7, 0.037);
+
+    ctx.fillStyle = c.ground;
+    ctx.fillRect(0, groundY, width, height - groundY);
+    ctx.fillStyle = c.groundMark;
+    for (var row = 0; row < 2; row++) {
+      var gap = 96;
+      var shift = (game.distance + row * 48) % gap;
+      for (var gx = -shift; gx < width; gx += gap) {
+        ctx.fillRect(gx, groundY + 16 + row * 20, 30 - row * 10, 4);
+      }
+    }
+
+    game.obstacles.forEach(function (o) {
+      var oTop = groundY - o.height;
+      ctx.fillStyle = c.obstacle;
+      ctx.beginPath();
+      ctx.roundRect(o.x, oTop, o.width, o.height + 4, [8, 8, 0, 0]);
+      ctx.fill();
+      ctx.fillStyle = c.obstacleLight;
+      ctx.beginPath();
+      ctx.roundRect(o.x + 5, oTop + 6, 5, Math.max(6, o.height - 16), 3);
+      ctx.fill();
+    });
+
+    fx.rings.forEach(function (r) {
+      var t = r.age / r.life;
+      ctx.save();
+      ctx.globalAlpha = 1 - t;
+      ctx.strokeStyle = c.sparks[0];
+      ctx.lineWidth = 4 * (1 - t) + 1;
+      ctx.beginPath();
+      ctx.ellipse(r.x, groundY + 3, 16 + t * 70, 4 + t * 12, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    var shadow = Math.max(0.35, 1 - game.lift / 220);
+    ctx.fillStyle = c.groundMark;
+    ctx.beginPath();
+    ctx.ellipse(PLAYER.x + PLAYER.width / 2, groundY + 5, 20 * shadow, 4 * shadow, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    var bodyHeight = PLAYER.height - 10;
+    var top = groundY - game.lift - PLAYER.height;
+    var tilt = game.grounded ? 0 : Math.max(-0.22, Math.min(0.22, -game.velocity * 0.00028));
+    ctx.save();
+    ctx.translate(PLAYER.x + PLAYER.width / 2, top + PLAYER.height / 2);
+    ctx.rotate(tilt);
+    var stretch = game.grounded
+      ? 1 - 0.22 * fx.squash
+      : 1 + Math.min(0.2, Math.abs(game.velocity) * 0.00024);
+    ctx.translate(0, ((1 - stretch) * PLAYER.height) / 2);
+    ctx.scale(1 / stretch, stretch);
+    ctx.translate(-PLAYER.width / 2, -PLAYER.height / 2);
+
+    var running = game.grounded && game.status === "playing";
+    var phase = game.distance * 0.055;
+    var legA = running ? Math.max(0, Math.sin(phase)) * 6 : 0;
+    var legB = running ? Math.max(0, Math.sin(phase + Math.PI)) * 6 : 0;
+    ctx.fillStyle = c.playerDark;
+    ctx.fillRect(8, bodyHeight - 2, 8, 12 - legA);
+    ctx.fillRect(24, bodyHeight - 2, 8, 12 - legB);
+
+    ctx.fillStyle = c.player;
+    ctx.beginPath();
+    ctx.roundRect(0, 0, PLAYER.width, bodyHeight, 11);
+    ctx.fill();
+    ctx.fillStyle = c.playerDark;
+    ctx.beginPath();
+    ctx.roundRect(-5, 14, 9, 12, 4);
+    ctx.fill();
+
+    if (game.status === "over") {
+      ctx.strokeStyle = c.ink;
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(23, 9); ctx.lineTo(33, 19);
+      ctx.moveTo(33, 9); ctx.lineTo(23, 19);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = c.cloud;
+      ctx.beginPath();
+      ctx.arc(28, 14, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = c.ink;
+      ctx.beginPath();
+      ctx.arc(30.5, 14, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    fx.particles.forEach(function (p) { drawParticle(ctx, p); });
+  }
+
+  // ---------- 화면 연결 ----------
+  var BEST_KEY = "poljjak-best";
+  var RESTART_DELAY_MS = 350;
+
+  var canvas = document.getElementById("canvas");
+  var ctx = canvas.getContext("2d");
+  var stage = document.getElementById("stage");
+  var overlay = document.getElementById("overlay");
+  var titleEl = document.getElementById("title");
+  var messageEl = document.getElementById("message");
+  var button = document.getElementById("startButton");
+  var scoreEl = document.getElementById("score");
+  var bestEl = document.getElementById("best");
+
+  var game = createGame();
+  var pressed = false, held = false, overAt = 0, best = 0;
+
+  function loadBest() {
+    try {
+      var saved = Number(window.localStorage.getItem(BEST_KEY) || 0);
+      if (isFinite(saved) && saved > 0) { best = saved; bestEl.textContent = String(saved); }
+    } catch (e) { /* 저장소를 쓸 수 없으면 최고 점수는 이번 판에만 유지 */ }
+  }
+  function saveBest(value) {
+    try { window.localStorage.setItem(BEST_KEY, String(value)); } catch (e) { /* 무시 */ }
+  }
+
+  function start() {
+    game = startGame();
+    overlay.hidden = true;
+  }
+  function showOver(score, isNewBest) {
+    titleEl.textContent = isNewBest ? "신기록!" : "앗, 부딪혔어요";
+    messageEl.className = "result";
+    messageEl.textContent = "이번 점수 ";
+    var value = document.createElement("span");
+    value.className = "accent";
+    value.textContent = String(score);
+    messageEl.appendChild(value);
+    button.textContent = "다시 하기";
+    overlay.hidden = false;
+  }
+  function press() {
+    held = true;
+    if (game.status === "playing") {
+      pressed = true;
+    } else if (game.status === "ready" || performance.now() - overAt > RESTART_DELAY_MS) {
+      start();
+      pressed = true;
+    }
+  }
+  function release() { held = false; }
+
+  function isJumpKey(e) { return e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW"; }
+  window.addEventListener("keydown", function (e) {
+    if (!isJumpKey(e)) return;
+    e.preventDefault();
+    if (!e.repeat) press();
+  });
+  window.addEventListener("keyup", function (e) { if (isJumpKey(e)) release(); });
+  window.addEventListener("pointerup", release);
+  window.addEventListener("pointercancel", release);
+  window.addEventListener("blur", release);
+  stage.addEventListener("pointerdown", function (e) { e.preventDefault(); press(); });
+  button.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+  button.addEventListener("click", start);
+
+  var palette = readPalette();
+  var scale = 1;
+  function resize() {
+    var ratio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(canvas.clientWidth * ratio);
+    canvas.height = Math.round((canvas.clientWidth * ratio * WORLD.height) / WORLD.width);
+    scale = canvas.width / WORLD.width;
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  var fx = { particles: [], rings: [], squash: 0, trailIn: 0 };
+  var calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var last = performance.now();
+  var shownScore = -1;
+
+  function loop(now) {
+    var dt = Math.min(0.034, (now - last) / 1000);
+    last = now;
+    var wasPlaying = game.status === "playing";
+    var wasGrounded = game.grounded;
+    step(game, dt, { jump: pressed, held: held }, Math.random);
+    pressed = false;
+
+    if (!calm && game.status === "playing") {
+      if (wasGrounded && !game.grounded) jumpBurst(fx, palette.sparks, game.speed);
+      if (!wasGrounded && game.grounded) landingPuff(fx, palette.sparks, game.speed);
+      if (!game.grounded) {
+        fx.trailIn -= dt;
+        while (fx.trailIn <= 0) {
+          trailSpark(fx, palette.sparks, game.lift, game.speed);
+          fx.trailIn += 0.022;
+        }
+      }
+    }
+    updateEffects(fx, dt);
+
+    var score = scoreOf(game);
+    if (score !== shownScore) { shownScore = score; scoreEl.textContent = String(score); }
+
+    if (wasPlaying && game.status === "over") {
+      overAt = now;
+      var isNewBest = score > best;
+      if (isNewBest) { best = score; bestEl.textContent = String(score); saveBest(score); }
+      showOver(score, isNewBest);
+    }
+
+    draw(ctx, game, palette, scale, fx);
+    requestAnimationFrame(loop);
+  }
+
+  loadBest();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
